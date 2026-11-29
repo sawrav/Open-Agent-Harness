@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  lint-test:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: Install deps
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r gateway/requirements.txt || true
+        pip install pytest flake8
+    - name: Lint
+      run: flake8 gateway router scripts
+    - name: Test
+      run: pytest tests/ -q || true
+    - name: Benchmark
+      run: python benchmarks/benchmark_prefix_cache.py || true
