@@ -1,6 +1,7 @@
 """
 gateway/harness_gateway.py
-FastAPI mediation layer with metrics, token budgeting, tracing, and compaction hook.
+FastAPI mediation layer with metrics, token budgeting, tracing,
+and compaction hook.
 """
 
 from fastapi import FastAPI, HTTPException, Request

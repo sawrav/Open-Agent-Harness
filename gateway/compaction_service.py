@@ -33,7 +33,8 @@ async def _summarise(old_text: str) -> str:
             json=payload,
         )
         if resp.status_code == 200:
-            return resp.json()["choices"][0]["message"]["content"].strip()
+            data = resp.json()
+            return data["choices"][0]["message"]["content"].strip()
     return ""
 
 
