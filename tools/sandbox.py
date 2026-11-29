@@ -1,30 +1,29 @@
 """
 tools/sandbox.py
-Docker sandbox wrapper for tool execution.
+Simple sandbox wrapper for bash tool execution.
 """
-import asyncio
+import subprocess
+import sys
 import os
-from typing import Any
 
-class SandboxToolRunner:
-    def __init__(self, image="python:3.11-slim"):
-        self.image = image
+ALLOWED_BASE = "/workspace"
 
-    async def run(self, tool_name: str, args: dict) -> str:
-        # Simplified: in production, spawn ephemeral container with gVisor
-        # For now, just execute locally with restricted cwd
-        # Return placeholder
-        return f"Sandbox executed {tool_name} with args {args}"
+def run_bash(cmd):
+    # Basic sandbox: restrict cwd
+    os.chdir(ALLOWED_BASE)
+    result = subprocess.run(["bash", "-c", cmd], capture_output=True, text=True)
+    return result.stdout, result.stderr, result.returncode
 
-    async def run_shell(self, cmd: str) -> str:
-        # Restrict to workspace
-        cwd = os.getcwd()
-        # Would use docker run --network none --read-only
-        proc = await asyncio.create_subprocess_shell(
-            cmd,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            cwd=cwd
-        )
-        out, err = await proc.communicate()
-        return out.decode() + err.decode()
+if __name__ == "__main__":
+    if len(sys.argv) < 3:
+        print("Usage: sandbox.py bash <command>")
+        sys.exit(1)
+    tool = sys.argv[1]
+    cmd = sys.argv[2]
+    if tool == "bash":
+        out, err, code = run_bash(cmd)
+        print(out)
+        sys.exit(code)
+    else:
+        print("Unsupported tool")
+        sys.exit(1)
