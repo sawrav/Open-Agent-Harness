@@ -21,7 +21,7 @@ async def _summarise(old_text: str) -> str:
     payload = {
         "model": config.VLLM_MODEL,
         "messages": [
-            {"role": "system", "content": "Summarise concisely preserving facts."},
+            {"role": "system", "content": "Summarise concisely."},
             {"role": "user", "content": f"Summarise:\n\n{old_text}"},
         ],
         "max_tokens": 512,
