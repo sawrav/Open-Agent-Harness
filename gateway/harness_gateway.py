@@ -79,7 +79,10 @@ async def chat_completions(req: dict, request: Request):
                             first = False
                         yield chunk
 
-                return StreamingResponse(gen(), media_type="text/event-stream")
+                return StreamingResponse(
+                    gen(),
+                    media_type="text/event-stream"
+                )
         finally:
             ACTIVE_REQUESTS.dec()
 

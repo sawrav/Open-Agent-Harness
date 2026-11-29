@@ -10,7 +10,8 @@ import uuid
 
 class TraceMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        request.state.trace_id = request.headers.get("x-trace-id", str(uuid.uuid4()))
+        trace_id = request.headers.get("x-trace-id", str(uuid.uuid4()))
+        request.state.trace_id = trace_id
         response = await call_next(request)
         return response
 

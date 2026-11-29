@@ -14,7 +14,10 @@ class PrefixRouter:
     def route(self, prefix_hash: int) -> str:
         if not self.nodes:
             raise ValueError("No nodes configured")
-        idx = int(hashlib.sha256(str(prefix_hash).encode()).hexdigest(), 16) % len(self.nodes)
+        idx = int(
+            hashlib.sha256(str(prefix_hash).encode()).hexdigest(),
+            16,
+        ) % len(self.nodes)
         return self.nodes[idx]
 
     def add_node(self, node: str):

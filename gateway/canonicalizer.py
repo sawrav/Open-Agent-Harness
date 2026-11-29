@@ -15,7 +15,7 @@ def canonicalize_tools(tools: List[Dict]) -> List[Dict]:
         return []
     sorted_tools = sorted(
         tools,
-        key=lambda t: t.get("function", {}).get("name", "")
+        key=lambda t: t.get("function", {}).get("name", ""),
     )
     out = []
     for t in sorted_tools:
@@ -34,7 +34,11 @@ def canonicalize_tools(tools: List[Dict]) -> List[Dict]:
 
 def build_canonical_prefix(system: str, tools: List[Dict], agent_persona: str) -> Tuple[str, int]:
     tools_c = canonicalize_tools(tools)
-    tools_json = json.dumps(tools_c, sort_keys=True, separators=(",", ":"))
+    tools_json = json.dumps(
+        tools_c,
+        sort_keys=True,
+        separators=(",", ":")
+    )
     prefix = f"{system}\nTOOLS:{tools_json}\nAGENT:{agent_persona}\n"
     h = hashlib.blake2b(prefix.encode(), digest_size=8).hexdigest()
     return prefix, int(h, 16)
