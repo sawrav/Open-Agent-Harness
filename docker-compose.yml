@@ -1,42 +1,28 @@
-version: "3.9"
-
+version: '3.8'
 services:
-  agent-harness:
+  vllm:
+    image: vllm/vllm-openai:latest
+    command: serve meta-models/Muse-Glimmer-30B --host 0.0.0.0 --port 8000 --enable-prefix-caching --enable-chunked-prefill
+    ports:
+      - "8000:8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  gateway:
     build: .
-    image: open-agent-harness:latest
-    container_name: open-agent-harness
-    # Map host current working directory into container for file tools
-    volumes:
-      - .:/app
-      - /var/run/docker.sock:/var/run/docker.sock # optional, for nested docker if needed
+    command: uvicorn gateway.harness_gateway:app --host 0.0.0.0 --port 8001
+    ports:
+      - "8001:8001"
     environment:
-      # ── vLLM server ─────────────────────────────────────────────────────────
-      # Override with the address of your running vLLM server.
-      # host.docker.internal resolves to the host machine from inside the container.
-      - VLLM_BASE_URL=${VLLM_BASE_URL:-http://host.docker.internal:8000/v1}
+      - VLLM_BASE_URL=http://vllm:8000/v1
 
-      # ── Model ────────────────────────────────────────────────────────────────
-      # Set to the Hugging Face model ID that vLLM was started with.
-      # Examples:
-      #   meta-models/Muse-Glimmer-30B   (default — reasoning model, ENABLE_THINKING=true)
-      #   meta-llama/Llama-3.1-8B-Instruct
-      #   meta-llama/Llama-3.3-70B-Instruct
-      #   mistralai/Mistral-7B-Instruct-v0.3
-      #   Qwen/Qwen2.5-7B-Instruct
-      - VLLM_MODEL=${VLLM_MODEL:-meta-models/Muse-Glimmer-30B}
-
-      # Context window size — must match --max-model-len on the vLLM server.
-      - CTX_SIZE=${CTX_SIZE:-131072}
-
-      # ── Model capability flags ───────────────────────────────────────────────
-      # Set ENABLE_THINKING=true for reasoning models (QwQ-32B, DeepSeek-R1, Muse Glimmer, …).
-      - ENABLE_THINKING=${ENABLE_THINKING:-true}
-      # Set TOOL_CALL_SUPPORTED=false for base models without function-calling.
-      - TOOL_CALL_SUPPORTED=${TOOL_CALL_SUPPORTED:-true}
-
-      # ── Auth ────────────────────────────────────────────────────────────────
-      # Set to match --api-key on the vLLM server, or leave as "not-needed".
-      - LLM_API_KEY=${LLM_API_KEY:-not-needed}
-    # Uncomment to run interactively
-    # stdin_open: true
-    # tty: true
+  router:
+    build: .
+    command: uvicorn router.prefix_router:app --host 0.0.0.0 --port 8004
+    ports:
+      - "8004:8004"
