@@ -18,6 +18,7 @@ Default model: **[Muse Glimmer 30B](https://huggingface.co/meta-models/Muse-Glim
 - [Distributed Multi-Node Setup](#distributed-multi-node-setup)
 - [Kubernetes Deployment](#kubernetes-deployment)
 - [Gateway & Router Operation](#gateway--router-operation)
+- [Integrations](#integrations)
 - [Usage](#usage)
 - [Switching models](#switching-models)
 - [REPL commands](#repl-commands)
@@ -45,6 +46,7 @@ Default model: **[Muse Glimmer 30B](https://huggingface.co/meta-models/Muse-Glim
 - **Gateway layer** — FastAPI mediation with metrics, token budget, tracing, compaction hook
 - **Prefix router** — consistent-hash routing for vLLM prefix cache maximization
 - **Multi-node scaling** — scripts + K8s HPA for vLLM fleet
+- **Framework integrations** — LangGraph, CrewAI, Strands adapters
 - **Zero-edit model switching** — env vars only
 
 ---
@@ -198,6 +200,108 @@ Exposes `POST /compact` and `GET /health`.
 
 ---
 
+## Integrations
+
+The harness exposes an OpenAI-compatible endpoint via the Gateway. Third-party agent frameworks can connect directly.
+
+### Prerequisites
+
+Start Gateway pointing at vLLM:
+
+```bash
+# Local
+VLLM_BASE=http://localhost:8000/v1 python -m gateway.harness_gateway
+
+# Kubernetes
+kubectl port-forward svc/open-agent-gateway 8001:8001
+```
+
+Gateway URL: `http://localhost:8001/v1`
+
+### LangGraph
+
+Install deps:
+
+```bash
+pip install langgraph langchain-openai
+```
+
+Adapter example — `adapters/langgraph_adapter.py`:
+
+```python
+from langchain_openai import ChatOpenAI
+
+llm = ChatOpenAI(
+    model="meta-models/Muse-Glimmer-30B",
+    base_url="http://localhost:8001/v1",
+    api_key="not-needed",
+    streaming=True,
+    model_kwargs={"extra_body": {"enable_thinking": True}}
+)
+```
+
+Use `llm` in your LangGraph StateGraph. Set `base_url` to the Gateway, not directly to vLLM, to get token budgeting, tracing, and compaction.
+
+### CrewAI
+
+Install deps:
+
+```bash
+pip install crewai
+```
+
+Adapter example — `adapters/crewai_adapter.py`:
+
+```python
+from crewai import LLM
+
+harness_llm = LLM(
+    model="openai/meta-models/Muse-Glimmer-30B",
+    base_url="http://localhost:8001/v1",
+    api_key="not-needed",
+    temperature=0.3
+)
+```
+
+Pass `harness_llm` to CrewAI Agents. The model name is prefixed with `openai/` for CrewAI compatibility.
+
+### AWS Strands
+
+Adapter example — `adapters/strands_adapter.py`:
+
+```python
+from strands_agents.models import OpenAIModel
+
+vllm_model = OpenAIModel(
+    model_id="meta-models/Muse-Glimmer-30B",
+    client_args={
+        "base_url": "http://localhost:8001/v1",
+        "api_key": "not-needed"
+    },
+    params={
+        "temperature": 0.2,
+        "max_tokens": 4096,
+        "extra_body": {"enable_thinking": True}
+    }
+)
+```
+
+### Kubernetes / Distributed
+
+Point adapters to the Gateway service:
+
+```bash
+# Service DNS
+base_url="http://open-agent-gateway:8001/v1"
+
+# Or via port-forward
+base_url="http://localhost:8001/v1"
+```
+
+All frameworks benefit from Gateway features: token budgeting, automatic compaction, metrics, and tracing.
+
+---
+
 ## Usage
 
 **Step 1 — Start vLLM** (see Local setup)
@@ -301,6 +405,10 @@ Open-Agent-Harness/
 ├── context_manager.py
 ├── config.py
 ├── requirements.txt
+├── adapters/
+│   ├── langgraph_adapter.py
+│   ├── crewai_adapter.py
+│   └── strands_adapter.py
 ├── gateway/
 │   ├── harness_gateway.py
 │   ├── compaction_service.py
