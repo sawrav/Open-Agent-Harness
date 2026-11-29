@@ -2,10 +2,14 @@
 scripts/scale_router.py
 Dynamically update router upstream list.
 """
+
 import json
+import os
 import sys
 
+
 ROUTER_CONFIG = "router/upstreams.json"
+
 
 def add_node(url):
     data = {}
@@ -20,8 +24,8 @@ def add_node(url):
         json.dump(data, f, indent=2)
     print(f"Added {url}")
 
+
 if __name__ == "__main__":
-    import os
     if len(sys.argv) < 2:
         print("Usage: scale_router.py <node_url>")
         sys.exit(1)
