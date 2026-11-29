@@ -81,7 +81,7 @@ async def chat_completions(req: dict, request: Request):
 
                 return StreamingResponse(
                     gen(),
-                    media_type="text/event-stream"
+                    media_type="text/event-stream",
                 )
         finally:
             ACTIVE_REQUESTS.dec()
