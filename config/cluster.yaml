@@ -1,0 +1,55 @@
+# Cluster Configuration
+# Single file to manage multi-node deployment
+
+cluster:
+  name: open-agent-harness
+  version: 1.0.0
+  
+  # Node configuration
+  nodes:
+    count: 2
+    base_port: 8000
+    model: meta-models/Muse-Glimmer-30B
+    
+  # Router configuration
+  router:
+    enabled: true
+    port: 8004
+    health_check_interval: 10
+    auto_discover: true
+    upstreams_file: router/upstreams.json
+    
+  # Gateway configuration
+  gateway:
+    enabled: true
+    port: 8001
+    metrics_port: 8002
+    
+  # vLLM defaults
+  vllm:
+    host: 0.0.0.0
+    max_model_len: 131072
+    gpu_memory_utilization: 0.90
+    enable_prefix_caching: true
+    enable_chunked_prefill: true
+    enable_reasoning: true
+    reasoning_parser: muse_glimmer
+    
+  # Scaling policies
+  scaling:
+    min_replicas: 2
+    max_replicas: 8
+    target_waiting_requests: 5
+    
+  # Monitoring
+  monitoring:
+    enabled: true
+    metrics_port: 8003
+    health_check_interval: 10
+    
+  # Environment overrides
+  environment:
+    VLLM_MODEL: meta-models/Muse-Glimmer-30B
+    VLLM_BASE_URL: http://localhost:8000/v1
+    ENABLE_THINKING: true
+    TOOL_CALL_SUPPORTED: true

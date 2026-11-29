@@ -1,0 +1,5 @@
+{
+  "upstreams": [],
+  "auto_discover": true,
+  "health_check_interval": 10
+}

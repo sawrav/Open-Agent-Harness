@@ -1,0 +1,91 @@
+version: '3.8'
+
+services:
+  # Multi-node vLLM cluster with auto-scaling
+  vllm-node-0:
+    image: vllm/vllm-openai:latest
+    command: >
+      serve meta-models/Muse-Glimmer-30B
+      --host 0.0.0.0
+      --port 8000
+      --enable-prefix-caching
+      --enable-chunked-prefill
+      --max-model-len 131072
+      --enable-reasoning
+      --reasoning-parser muse_glimmer
+    ports:
+      - "8000:8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  vllm-node-1:
+    image: vllm/vllm-openai:latest
+    command: >
+      serve meta-models/Muse-Glimmer-30B
+      --host 0.0.0.0
+      --port 8000
+      --enable-prefix-caching
+      --enable-chunked-prefill
+      --max-model-len 131072
+      --enable-reasoning
+      --reasoning-parser muse_glimmer
+    ports:
+      - "8001:8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # Enhanced router with auto-discovery
+  router:
+    build: .
+    command: uvicorn router.prefix_router_v2:app --host 0.0.0.0 --port 8004
+    ports:
+      - "8004:8004"
+    volumes:
+      - ./router:/app/router
+    depends_on:
+      - vllm-node-0
+      - vllm-node-1
+
+  # Gateway with auto-configuration
+  gateway:
+    build: .
+    command: uvicorn gateway.harness_gateway:app --host 0.0.0.0 --port 8001
+    ports:
+      - "8001:8001"
+    environment:
+      - VLLM_BASE_URL=http://router:8004
+      - AUTO_DISCOVER_NODES=true
+    volumes:
+      - ./router:/app/router
+    depends_on:
+      - router
+
+  # Optional: Multi-node orchestrator for dynamic scaling
+  orchestrator:
+    build: .
+    command: python scripts/multi_node_orchestrator.py --nodes 2 --model meta-models/Muse-Glimmer-30B --router
+    volumes:
+      - .:/app
+      - ./logs:/app/logs
+    profiles:
+      - orchestrated

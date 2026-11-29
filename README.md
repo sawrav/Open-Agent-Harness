@@ -13,6 +13,7 @@ Default model: **[Muse Glimmer 30B](https://huggingface.co/meta-models/Muse-Glim
 ## Table of Contents
 
 - [Features](#features)
+- [Quick Start - Multi-Node](#quick-start---multi-node)
 - [Requirements](#requirements)
 - [Local macOS Setup](#local-macos-setup)
 - [Distributed Multi-Node Setup](#distributed-multi-node-setup)
@@ -45,9 +46,39 @@ Default model: **[Muse Glimmer 30B](https://huggingface.co/meta-models/Muse-Glim
 - **Memory compaction** — auto token budgeting + LLM summarisation
 - **Gateway layer** — FastAPI mediation with metrics, token budget, tracing, compaction hook
 - **Prefix router** — consistent-hash routing for vLLM prefix cache maximization
-- **Multi-node scaling** — scripts + K8s HPA for vLLM fleet
+- **Multi-node scaling** — one-command launch with auto-discovery, health checks, and dynamic scaling
 - **Framework integrations** — LangGraph, CrewAI, Strands adapters
 - **Zero-edit model switching** — env vars only
+
+---
+
+## Quick Start - Multi-Node
+
+### One-Command Launch
+
+```bash
+# One-time setup
+python scripts/setup_cluster.py
+
+# Launch 2-node cluster with auto-discovery
+python scripts/launch_cluster.py --nodes 2
+
+# Or use the shell wrapper
+./scripts/run_multi_node.sh 2 meta-models/Muse-Glimmer-30B
+```
+
+### Docker Compose
+
+```bash
+docker compose -f docker-compose.multi.yml up --build
+```
+
+### What Changed
+
+**Before:** 6 manual steps across 3 scripts + manual router registration
+**After:** 1 command with auto-discovery, health monitoring, and graceful shutdown
+
+See [CLUSTER_SETUP.md](CLUSTER_SETUP.md) for detailed setup instructions and [MULTI_NODE_QUICKSTART.md](MULTI_NODE_QUICKSTART.md) for quick reference.
 
 ---
 
@@ -102,7 +133,20 @@ Sandbox note: `tools/sandbox.py` falls back to `cwd` if `/workspace` does not ex
 
 ## Distributed Multi-Node Setup
 
-### Local multi-node launch
+### Zero-Config Launch (New)
+
+```bash
+# Setup once
+python scripts/setup_cluster.py
+
+# Launch with auto-discovery
+python scripts/launch_cluster.py --nodes 2 --model meta-models/Muse-Glimmer-30B
+
+# Check status
+python scripts/cluster_manager.py status
+```
+
+### Legacy Manual Setup
 
 ```bash
 chmod +x scripts/run_vllm_multi_node.sh
@@ -112,7 +156,7 @@ mkdir -p logs
 
 This starts vLLM on ports 8000, 8001 with prefix caching.
 
-### Update router upstreams
+### Update router upstreams (Legacy)
 
 ```bash
 python scripts/scale_router.py http://localhost:8000
@@ -179,16 +223,25 @@ Environment:
 
 ### Router
 
-Prefix router for vLLM fleet:
+Enhanced prefix router with auto-discovery:
 
+```bash
+python -m router.prefix_router_v2
+```
+
+Metrics on `8004`. Features:
+- Consistent hashing by canonical prefix
+- Auto-discovery from `router/upstreams.json`
+- Health checks every 10s
+- Hot-reload configuration
+- Health-score based routing
+
+Legacy router:
 ```bash
 python -m router.prefix_router
 ```
 
-Metrics on `8003`. Controls:
-- Consistent hashing by canonical prefix
-- Affinity hits tracking
-- Latency histogram
+Metrics on `8003`.
 
 ### Compaction Service
 
@@ -419,15 +472,24 @@ Open-Agent-Harness/
 │   └── compaction_hook.py
 ├── router/
 │   ├── prefix_router.py
-│   └── metrics.py
+│   ├── prefix_router_v2.py
+│   ├── metrics.py
+│   └── upstreams.json
 ├── k8s/
 │   ├── vllm-node-deployment.yaml
 │   ├── gateway-deployment.yaml
 │   └── hpa.yaml
 ├── scripts/
 │   ├── run_vllm_multi_node.sh
+│   ├── run_multi_node.sh
+│   ├── multi_node_orchestrator.py
+│   ├── launch_cluster.py
+│   ├── cluster_manager.py
+│   ├── setup_cluster.py
 │   ├── scale_router.py
 │   └── node_health_check.py
+├── config/
+│   └── cluster.yaml
 ├── benchmarks/
 │   └── benchmark_multi_node.py
 └── tools/
