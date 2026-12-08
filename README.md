@@ -1,10 +1,12 @@
 # Open-Agent-Harness
 
-A lightweight, extensible agentic harness for running open-weight LLMs locally via [vLLM](https://github.com/vllm-project/vllm). Fully async, token-streaming, with tool-calling, live reasoning output, and automatic memory compaction.
+> **Inculcating the efficiencies of LLM serving architecture directly into the agent harness for multi-agent coordination and scaling—across AWS Strands, LangGraph, and CrewAI.**
 
-Supports **single-node local operation on macOS** and **distributed multi-node / Kubernetes** deployments with a gateway, prefix-router, token budgeting, tracing, and compaction hooks.
+A lightweight, extensible agentic harness for running open-weight reasoning models locally or across distributed clusters. Fully async, token-streaming, with tool-calling, live reasoning output, and automatic memory compaction.
 
-Default model: **[Muse Glimmer 30B](https://huggingface.co/meta-models/Muse-Glimmer-30B)** — Meta's on-device agentic reasoning model. Any model served by vLLM works by setting a single environment variable.
+Supports **single-node local operation on macOS** and **distributed multi-node / Kubernetes** deployments with an OpenAI-compatible gateway, prefix-aware router, token budgeting, tracing, and compaction hooks.
+
+Default model: **[Muse Glimmer 30B](https://huggingface.co/meta-models/Muse-Glimmer-30B)** — Meta's on-device agentic reasoning model (131k context window). Any OpenAI-compatible open-weight serving engine (such as [vLLM](https://github.com/vllm-project/vllm)) and model works by setting a single environment variable.
 
 **Live site:** `https://github.com/sawrav/Open-Agent-Harness`
 
@@ -12,6 +14,7 @@ Default model: **[Muse Glimmer 30B](https://huggingface.co/meta-models/Muse-Glim
 
 ## Table of Contents
 
+- [Why Open-Agent-Harness?](#why-open-agent-harness)
 - [Features](#features)
 - [Quick Start - Multi-Node](#quick-start---multi-node)
 - [Requirements](#requirements)
@@ -33,6 +36,25 @@ Default model: **[Muse Glimmer 30B](https://huggingface.co/meta-models/Muse-Glim
 - [Configuration reference](#configuration-reference)
 - [Project structure](#project-structure)
 - [License](#license)
+
+---
+
+## Why Open-Agent-Harness?
+
+### The Problem: Standard LLM Serving Breaks on Multi-Agent Loops
+Traditional inference stacks are built for linear, single-turn chat—not autonomous multi-agent workflows. Running **AWS Strands**, **LangGraph**, or **CrewAI** against unoptimized serving engines quickly hits four bottlenecks:
+
+1. **Redundant Compute & KV Cache Thrashing:** Multi-agent teams (Planner, Researcher, Coder, Critic) repeat 2,000–10,000+ tokens of shared system prompts and tool JSON schemas on every turn. Without prompt canonicalization and prefix-aware routing, every hop recomputes identical prefixes or evicts active states from VRAM.
+2. **Prefill Latency Spikes:** When an agent ingests a 15,000-token file read or search output, unchunked prefills lock the GPU and stall token streaming for other concurrent agents.
+3. **VRAM Fragmentation:** Pre-allocating contiguous memory for 131k-token context windows wastes 70–85% of GPU memory, limiting concurrency to 1–2 agents per GPU.
+4. **Cloud Lock-In & Runaway Token Spend:** Recursive tool-calling loops multiply proprietary API bills while forcing teams to re-implement observability, compaction, and model adapters per framework.
+
+### What We're Trying to Achieve
+We are attempting to **inculcate the efficiencies of LLM serving architecture directly into the agent harness for multi-agent coordination and scaling**:
+
+* **Serving-Aware Multi-Agent Coordination:** Bring **PagedAttention-style virtualized KV memory**, **Radix-tree prefix caching**, **chunked prefill**, and **continuous batching** together with Gateway-level prompt/tool canonicalization and prefix-affinity routing—targeting **≥ 85% single-node (≥ 80% distributed) prefix cache hit rates**, **≤ 300 ms cached TTFT**, and **≤ 25 ms p95 Inter-Token Latency** (see [`design/distributed-agents/`](design/distributed-agents/vllm-harness-design-doc.md)).
+* **Zero-Rewrite Multi-Framework Portability:** Point **AWS Strands**, **LangGraph**, or **CrewAI** at a single OpenAI-compatible Gateway (`http://localhost:8001/v1`) and get shared KV cache reuse, `/v1/tokenize` budget guards, compaction, tracing, and Prometheus metrics out of the box.
+* **Sovereign Scale from 1 GPU to Multi-Node Clusters:** Start locally on a single machine with `Muse-Glimmer-30B` and scale out with one-command multi-node orchestration, health-scored prefix routing, Docker Compose, and Kubernetes manifests.
 
 ---
 
