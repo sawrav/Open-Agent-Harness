@@ -1,0 +1,11 @@
+vllm:
+  replicas: 2
+  model: meta-models/Muse-Glimmer-30B
+gateway:
+  replicas: 1
+router:
+  replicas: 1
+prefill:
+  replicas: 1
+decode:
+  replicas: 2

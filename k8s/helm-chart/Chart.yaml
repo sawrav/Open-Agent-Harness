@@ -1,0 +1,4 @@
+apiVersion: v2
+name: open-agent-harness
+version: 0.1.0
+description: Distributed multi-harness LLM serving
