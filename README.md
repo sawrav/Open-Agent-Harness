@@ -97,11 +97,6 @@ python scripts/launch_cluster.py --nodes 2
 docker compose -f docker-compose.multi.yml up --build
 ```
 
-### What Changed
-
-**Before:** 6 manual steps across 3 scripts + manual router registration
-**After:** 1 command with auto-discovery, health monitoring, and graceful shutdown
-
 See [CLUSTER_SETUP.md](CLUSTER_SETUP.md) for detailed setup instructions and [MULTI_NODE_QUICKSTART.md](MULTI_NODE_QUICKSTART.md) for quick reference.
 
 ---
@@ -157,37 +152,18 @@ Sandbox note: `tools/sandbox.py` falls back to `cwd` if `/workspace` does not ex
 
 ## Distributed Multi-Node Setup
 
-### Zero-Config Launch (New)
+### Cluster Launch & Lifecycle
 
 ```bash
 # Setup once
 python scripts/setup_cluster.py
 
-# Launch with auto-discovery
+# Launch with auto-discovery (updates router/upstreams.json automatically)
 python scripts/launch_cluster.py --nodes 2 --model meta-models/Muse-Glimmer-30B
 
 # Check status
 python scripts/cluster_manager.py status
 ```
-
-### Legacy Manual Setup
-
-```bash
-chmod +x scripts/run_vllm_multi_node.sh
-mkdir -p logs
-./scripts/run_vllm_multi_node.sh 2 meta-models/Muse-Glimmer-30B
-```
-
-This starts vLLM on ports 8000, 8001 with prefix caching.
-
-### Update router upstreams (Legacy)
-
-```bash
-python scripts/scale_router.py http://localhost:8000
-python scripts/scale_router.py http://localhost:8001
-```
-
-`router/upstreams.json` is updated dynamically.
 
 ### Disaggregated Prefill / Decode (Split P/D)
 
@@ -266,7 +242,7 @@ Environment:
 
 ### Router
 
-Enhanced prefix router with auto-discovery:
+Prefix-aware router with auto-discovery and health-score routing:
 
 ```bash
 python -m router.prefix_router_v2
@@ -278,13 +254,6 @@ Metrics on `8004`. Features:
 - Health checks every 10s
 - Hot-reload configuration
 - Health-score based routing
-
-Legacy router:
-```bash
-python -m router.prefix_router
-```
-
-Metrics on `8003`.
 
 ### Compaction Service
 
