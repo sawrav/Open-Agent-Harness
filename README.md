@@ -15,8 +15,26 @@ Default model: **[Muse Glimmer 30B](https://huggingface.co/meta-models/Muse-Glim
 
 ---
 
+## Beyond vLLM
+
+vLLM is a serving engine — it handles a request, returns tokens, and stops. Open-Agent-Harness is the agent execution plane built on top of it. Here is what that adds:
+
+| Capability | vLLM alone | Open-Agent-Harness |
+|---|---|---|
+| **Multi-turn context** | Each request is independent | Tracks token delta across turns, summarises history before the window fills, resumes mid-task without user re-prompting |
+| **KV cache efficiency at scale** | Radix-tree caching — only hits if prefixes are byte-identical | Gateway canonicalizer normalises tool schemas (`blake2b` hash) so every agent sharing a toolset reuses the same prefix, targeting ≥ 85% hit rates |
+| **Heavy tool output handling** | Prefill and decode compete on the same GPU — large prompts stall decode | Routes >2048-token requests to dedicated prefill nodes; decode runs unblocked, targeting ≤ 300 ms cached TTFT |
+| **Multi-framework concurrency** | No opinion on LangGraph, CrewAI, or Strands | Single OpenAI-compatible Gateway endpoint — all frameworks share the same KV state, token budget, and compaction logic |
+| **Compaction on overflow** | Returns HTTP 400 on context exceeded | Intercepts the error, compacts history via LLM summarisation, retries transparently — no client error, no user intervention |
+| **Agent-semantic observability** | Generic inference metrics | Per-framework TTFT, compaction event counts, budget-exceeded counters, and Grafana alert rules tuned to multi-agent SLOs |
+| **Elastic scaling signal** | GPU utilisation | HPA on `vllm_num_requests_waiting` — scales to agent queue depth, the right signal for fan-out workloads |
+| **Deployment range** | GPU server | Same agent code runs on a macOS workstation (llama-server) or an 8-GPU K8s cluster (vLLM + Helm) without code changes |
+
+---
+
 ## Table of Contents
 
+- [Beyond vLLM](#beyond-vllm)
 - [How It Works](#how-it-works)
 - [Features](#features)
 - [Quick Start - Multi-Node](#quick-start---multi-node)
