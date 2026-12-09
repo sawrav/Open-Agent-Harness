@@ -1,0 +1,18 @@
+groups:
+- name: disaggregated
+  rules:
+  - alert: HighDecodeITL
+    expr: decode_itl_seconds > 0.045
+    for: 2m
+    labels:
+      severity: warning
+  - alert: LowPrefixCacheHit
+    expr: prefix_cache_hit_rate < 0.75
+    for: 5m
+    labels:
+      severity: warning
+  - alert: HighGPUCacheUsage
+    expr: gpu_cache_usage_factor > 0.95
+    for: 1m
+    labels:
+      severity: critical

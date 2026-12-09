@@ -1,0 +1,11 @@
+{
+  "dashboard": {
+    "title": "Disaggregated Prefill/Decode",
+    "panels": [
+      {"title": "Prefill Tokens/sec", "type": "graph"},
+      {"title": "Decode ITL", "type": "graph"},
+      {"title": "KV Transfer Bytes", "type": "graph"},
+      {"title": "Handoff Latency", "type": "graph"}
+    ]
+  }
+}

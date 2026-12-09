@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-prefill
+spec:
+  replicas: {{ .Values.prefill.replicas }}
+  selector:
+    matchLabels:
+      app: vllm-prefill
+  template:
+    metadata:
+      labels:
+        app: vllm-prefill
+    spec:
+      containers:
+      - name: vllm
+        image: vllm/vllm-openai:latest
+        args:
+        - serve
+        - {{ .Values.vllm.model }}
+        - --host
+        - 0.0.0.0
+        - --port
+        - "9000"
+        - --enable-chunked-prefill
+        - --max-num-batched-tokens
+        - "4096"
+        resources:
+          requests:
+            nvidia.com/gpu: 1
+          limits:
+            nvidia.com/gpu: 1

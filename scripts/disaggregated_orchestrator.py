@@ -9,9 +9,7 @@ import argparse
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
-from typing import List, Dict
 
 
 PREFILL_CONFIG = "config/prefill_nodes.json"
