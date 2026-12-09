@@ -16,10 +16,8 @@ def transfer(request_id: str, src_port: int, dst_port: int):
     src_path = KV_STORE / f"{request_id}.json"
     if not src_path.exists():
         return False
-    # Simulate zero-copy via file move
     dst_path = KV_STORE / f"{request_id}_to_{dst_port}.json"
     dst_path.write_bytes(src_path.read_bytes())
-    # Log transfer
     log = Path("logs/kv_transfer.log")
     log.parent.mkdir(parents=True, exist_ok=True)
     with open(log, "a") as f:

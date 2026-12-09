@@ -6,7 +6,6 @@ Simulates RDMA transfer of KV blocks via shared file.
 """
 
 import json
-import os
 from pathlib import Path
 from typing import Dict
 
@@ -32,7 +31,6 @@ def load_kv(request_id: str) -> Dict:
 
 def handoff(request_id: str, prefill_port: int, decode_port: int):
     kv = load_kv(request_id)
-    # Simulate transfer
     log_path = Path("logs/handoff.jsonl")
     log_path.parent.mkdir(parents=True, exist_ok=True)
     entry = {
