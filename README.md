@@ -2,11 +2,14 @@
 
 > **Inculcating the efficiencies of LLM serving architecture directly into the agent harness for multi-agent coordination and scaling—across AWS Strands, LangGraph, and CrewAI.**
 
-A lightweight, extensible agentic harness for running open-weight reasoning models locally or across distributed clusters. Fully async, token-streaming, with tool-calling, live reasoning output, and automatic memory compaction.
+Most multi-agent deployments leave **70–85% of GPU capacity on the table** recomputing shared system prompts and tool schemas on every turn, stalling interactive agents behind massive tool outputs, and burning runaway API spend across disconnected frameworks. **Open-Agent-Harness** turns your local or VPC GPUs into a unified, high-density agent execution plane built around four core values:
 
-Supports **single-node local operation on macOS** and **distributed multi-node / Kubernetes** deployments with an OpenAI-compatible gateway, prefix-aware router, token budgeting, tracing, and compaction hooks.
+* **Efficiency:** Eliminates redundant multi-agent prefill work and VRAM fragmentation through Gateway prompt/tool canonicalization, prefix-aware routing, and virtualized KV memory—targeting **≥ 85% single-node (≥ 80% distributed) prefix cache hit rates** so agents share state instead of thrashing GPU memory.
+* **Performance:** Protects real-time streaming responsiveness during heavy 10k–15k+ token tool calls using chunked prefill, continuous batching, and **disaggregated Prefill/Decode orchestration**—targeting **≤ 300 ms cached TTFT** and **≤ 25 ms p95 Inter-Token Latency** with zero head-of-line stalls.
+* **Cost:** Replaces compounding per-token cloud API bills on recursive agent loops with predictable, sovereign GPU economics—doubling concurrent agent density with FP8 KV caching, `/v1/tokenize` context compaction, and elastic Kubernetes/Helm scaling.
+* **Multi-Framework Portability:** Connect **AWS Strands**, **LangGraph**, and **CrewAI** to a single OpenAI-compatible Gateway (`http://localhost:8001/v1`) with zero rewrites—unlocking cross-framework cache sharing, unified Prometheus/Grafana observability, tracing, and sandboxed tool execution out of the box.
 
-Default model: **[Muse Glimmer 30B](https://huggingface.co/meta-models/Muse-Glimmer-30B)** — Meta's on-device agentic reasoning model (131k context window). Any OpenAI-compatible open-weight serving engine (such as [vLLM](https://github.com/vllm-project/vllm)) and model works by setting a single environment variable.
+Default model: **[Muse Glimmer 30B](https://huggingface.co/meta-models/Muse-Glimmer-30B)** (131k context window). Runs natively from a **single macOS workstation** up to **distributed multi-node GPU and Kubernetes clusters**, with single-variable switching to any OpenAI-compatible open-weight model or serving engine (such as [vLLM](https://github.com/vllm-project/vllm)).
 
 **Live site:** `https://github.com/sawrav/Open-Agent-Harness`
 
@@ -14,7 +17,7 @@ Default model: **[Muse Glimmer 30B](https://huggingface.co/meta-models/Muse-Glim
 
 ## Table of Contents
 
-- [Why Open-Agent-Harness?](#why-open-agent-harness)
+- [How It Works](#how-it-works)
 - [Features](#features)
 - [Quick Start - Multi-Node](#quick-start---multi-node)
 - [Requirements](#requirements)
@@ -39,38 +42,37 @@ Default model: **[Muse Glimmer 30B](https://huggingface.co/meta-models/Muse-Glim
 
 ---
 
-## Why Open-Agent-Harness?
+## How It Works
 
-### The Problem: Standard LLM Serving Breaks on Multi-Agent Loops
-Traditional inference stacks are built for linear, single-turn chat—not autonomous multi-agent workflows. Running **AWS Strands**, **LangGraph**, or **CrewAI** against unoptimized serving engines quickly hits four bottlenecks:
+Traditional inference stacks optimize for linear, single-turn chat. Multi-agent workflows break those assumptions—repeating 2,000–10,000+ tokens of shared system prompts and tool schemas per turn, injecting 15k-token tool outputs mid-stream, and fragmenting VRAM across long-horizon reasoning loops.
 
-1. **Redundant Compute & KV Cache Thrashing:** Multi-agent teams (Planner, Researcher, Coder, Critic) repeat 2,000–10,000+ tokens of shared system prompts and tool JSON schemas on every turn. Without prompt canonicalization and prefix-aware routing, every hop recomputes identical prefixes or evicts active states from VRAM.
-2. **Prefill Latency Spikes:** When an agent ingests a 15,000-token file read or search output, unchunked prefills lock the GPU and stall token streaming for other concurrent agents.
-3. **VRAM Fragmentation:** Pre-allocating contiguous memory for 131k-token context windows wastes 70–85% of GPU memory, limiting concurrency to 1–2 agents per GPU.
-4. **Cloud Lock-In & Runaway Token Spend:** Recursive tool-calling loops multiply proprietary API bills while forcing teams to re-implement observability, compaction, and model adapters per framework.
+Open-Agent-Harness embeds LLM serving architecture directly into the agent control plane to eliminate those bottlenecks end-to-end:
 
-### What We're Trying to Achieve
-We are attempting to **inculcate the efficiencies of LLM serving architecture directly into the agent harness for multi-agent coordination and scaling**:
+| Bottleneck | Serving Efficiency in the Harness | Implementation |
+|---|---|---|
+| **KV cache thrashing & redundant prefill** | Deterministic tool/prompt canonicalization + consistent prefix-affinity routing across nodes | [`gateway/canonicalizer.py`](gateway/canonicalizer.py), [`router/prefix_router_v2.py`](router/prefix_router_v2.py) |
+| **Prefill latency spikes (TTFT starvation)** | Chunked prefill + disaggregated Prefill/Decode pool routing for large prompts (`>2048` tokens) | [`router/prefill_aware_router.py`](router/prefill_aware_router.py), [`scripts/disaggregated_orchestrator.py`](scripts/disaggregated_orchestrator.py) |
+| **VRAM fragmentation & context overflow** | `/v1/tokenize` budget probes + automatic out-of-band compaction and KV reclaim | [`context_manager.py`](context_manager.py), [`gateway/token_budget.py`](gateway/token_budget.py), [`gateway/compaction_coordinator.py`](gateway/compaction_coordinator.py) |
+| **Framework lock-in & fragmented ops** | Single OpenAI-compatible Gateway (`:8001/v1`) with tracing, Prometheus/Grafana SLOs, and sandboxed execution | [`gateway/harness_gateway.py`](gateway/harness_gateway.py), [`adapters/`](adapters/), [`tools/sandbox_executor.py`](tools/sandbox_executor.py) |
 
-* **Serving-Aware Multi-Agent Coordination:** Bring **PagedAttention-style virtualized KV memory**, **Radix-tree prefix caching**, **chunked prefill**, and **continuous batching** together with Gateway-level prompt/tool canonicalization and prefix-affinity routing—targeting **≥ 85% single-node (≥ 80% distributed) prefix cache hit rates**, **≤ 300 ms cached TTFT**, and **≤ 25 ms p95 Inter-Token Latency** (see [`design/distributed-agents/`](design/distributed-agents/vllm-harness-design-doc.md)).
-* **Zero-Rewrite Multi-Framework Portability:** Point **AWS Strands**, **LangGraph**, or **CrewAI** at a single OpenAI-compatible Gateway (`http://localhost:8001/v1`) and get shared KV cache reuse, `/v1/tokenize` budget guards, compaction, tracing, and Prometheus metrics out of the box.
-* **Sovereign Scale from 1 GPU to Multi-Node Clusters:** Start locally on a single machine with `Muse-Glimmer-30B` and scale out with one-command multi-node orchestration, health-scored prefix routing, Docker Compose, and Kubernetes manifests.
+For the full architectural specification—including PagedAttention, Radix-tree caching, and target SLOs (**≥ 85% single-node / ≥ 80% distributed prefix cache hit rate**, **≤ 300 ms cached TTFT**, **≤ 25 ms p95 ITL**)—see [`design/distributed-agents/vllm-harness-design-doc.md`](design/distributed-agents/vllm-harness-design-doc.md).
 
 ---
 
 ## Features
 
-- **Async streaming** — tokens written instantly via raw httpx SSE
-- **`<thinking>` block rendering** — live reasoning streaming
-- **Tool calling** — concurrent multi-tool execution
-- **Autodiscovery** — drop `.py` under `tools/` or `SKILL.md` to extend
-- **Thinking modes** — `fast` / `medium` / `slow` live switchable
-- **Memory compaction** — auto token budgeting + LLM summarisation
-- **Gateway layer** — FastAPI mediation with metrics, token budget, tracing, compaction hook
-- **Prefix router** — consistent-hash routing for vLLM prefix cache maximization
-- **Multi-node scaling** — one-command launch with auto-discovery, health checks, and dynamic scaling
-- **Framework integrations** — LangGraph, CrewAI, Strands adapters
-- **Zero-edit model switching** — env vars only
+### Serving-Grade Efficiency & Scaling
+- **Prompt & tool canonicalization** — deterministically sorts tool declarations and hashes prefixes (`blake2b`) to maximize Radix-tree KV cache hits across agents
+- **Health-aware prefix routing** — consistent hashing, hot-reloaded upstream discovery, and node health scoring ([`router/prefix_router_v2.py`](router/prefix_router_v2.py))
+- **Disaggregated Prefill / Decode** — isolates compute-dense prefill pools from latency-sensitive decode pools with KV transfer orchestration and Helm templates
+- **Automatic memory compaction** — `/v1/tokenize` budget enforcement and context compaction before hitting `CTX_SIZE` limits
+- **One-command cluster orchestration** — zero-config multi-node launch with auto-discovery, health checks, Docker Compose, and Kubernetes/HPA manifests
+
+### Multi-Framework & Developer Experience
+- **Drop-in framework adapters** — zero-rewrite integration for **LangGraph**, **CrewAI**, and **AWS Strands** through a single Gateway endpoint
+- **Async SSE streaming & live `<thinking>` blocks** — zero-buffer token streaming with separated reasoning (`delta.reasoning_content`) and concurrent tool calls
+- **Autodiscovered tools & skills** — drop `.py` tools or `SKILL.md` playbooks under `tools/`, backed by path-restricted and Dockerized sandboxes
+- **Observability & zero-edit model switching** — Prometheus metrics, Grafana dashboards/alerts, trace propagation, live thinking modes (`fast` / `medium` / `slow`), and env-var model selection
 
 ---
 
@@ -145,11 +147,11 @@ python main.py
 ### Run tests
 
 ```bash
-.venv/bin/python -m pytest tests/test_sandbox_integration.py -vv
+.venv/bin/python -m pytest tests/ -vv
 flake8 gateway router scripts
 ```
 
-Sandbox note: `tools/sandbox.py` falls back to `cwd` if `/workspace` does not exist on macOS.
+Sandbox note: `tools/sandbox.py` falls back to `cwd` if `/workspace` does not exist on macOS, and `tools/sandbox_executor.py` isolates commands in Docker when available.
 
 ---
 
@@ -187,35 +189,54 @@ python scripts/scale_router.py http://localhost:8001
 
 `router/upstreams.json` is updated dynamically.
 
-### Health check
+### Disaggregated Prefill / Decode (Split P/D)
+
+Isolate compute-heavy prefill bursts from latency-sensitive token decoding across dedicated node pools:
+
+```bash
+# Launch 1 prefill pool (port 9000+) and 2 decode pools (port 10000+)
+python scripts/disaggregated_orchestrator.py --prefill-nodes 1 --decode-nodes 2
+
+# Test prefill-aware routing decision (> 2048 tokens -> prefill + decode handoff)
+python -m router.prefill_aware_router
+```
+
+### Health Check & Benchmarking
 
 ```bash
 python scripts/node_health_check.py
-```
-
-### Benchmark multi-node
-
-```bash
-pip install requests
+pip install requests httpx
 python benchmarks/benchmark_multi_node.py
+python benchmarks/benchmark_disaggregated.py
 ```
 
 ---
 
 ## Kubernetes Deployment
 
-### Apply manifests
+### Apply raw manifests
 
 ```bash
 kubectl apply -f k8s/vllm-node-deployment.yaml
 kubectl apply -f k8s/gateway-deployment.yaml
 kubectl apply -f k8s/hpa.yaml
+# Optional: disaggregated prefill/decode pools
+kubectl apply -f k8s/prefill-decode.yaml
 ```
 
 Manifests:
 - `k8s/vllm-node-deployment.yaml` — vLLM Deployment with 2 replicas, Service `vllm-service`, GPU requests
 - `k8s/gateway-deployment.yaml` — Open-Agent Gateway Deployment, env `VLLM_ENDPOINTS`
 - `k8s/hpa.yaml` — HPA on `vllm_num_requests_waiting`, min 2 max 8 replicas
+- `k8s/prefill-decode.yaml` — Dedicated `vllm-prefill` and `vllm-decode` GPU deployments
+
+### Helm Chart & Observability
+
+```bash
+helm install open-agent-harness k8s/helm-chart/
+```
+
+Grafana dashboards and Prometheus alert rules (`HighDecodeITL`, `LowPrefixCacheHit`, `HighGPUCacheUsage`) live under `grafana/` and `monitoring/`.
 
 ### Port-forward for local testing
 
@@ -373,7 +394,7 @@ base_url="http://open-agent-gateway:8001/v1"
 base_url="http://localhost:8001/v1"
 ```
 
-All frameworks benefit from Gateway features: token budgeting, automatic compaction, metrics, and tracing.
+All three frameworks inherit the Gateway's shared efficiency plane—prefix caching via tool/prompt canonicalization, token budgeting, automatic compaction, Prometheus metrics, and distributed trace propagation.
 
 ---
 
@@ -416,7 +437,7 @@ VLLM_BASE_URL=http://10.0.0.5:8000/v1 VLLM_MODEL=meta-models/Muse-Glimmer-30B py
 
 ## Thinking modes
 
-`fast` 512 tokens, `medium` 2048 default, `slow` 4096.
+Control the model's `<thinking>` token budget per turn (`fast`: `512` tokens, `medium`: `2048` default, `slow`: `4096` tokens) and switch live with `/mode`.
 
 ---
 
@@ -434,15 +455,14 @@ VLLM_BASE_URL=http://10.0.0.5:8000/v1 VLLM_MODEL=meta-models/Muse-Glimmer-30B py
 
 ## Memory compaction
 
-Auto triggers at 80% context or every 20k tokens. Manual via `/compact`.
+Context compaction triggers automatically at 80% context utilization or every 20k new tokens (with `/v1/tokenize` probes and automatic KV cache reclaim on the next prefill), or manually via `/compact`.
 
 ---
 
 ## Multi-node benchmarking
 
-`benchmarks/benchmark_multi_node.py` posts to configured nodes and prints elapsed + status.
-
-Update `NODES` list or point to K8s service.
+- `benchmarks/benchmark_multi_node.py` — measures end-to-end latency and status across configured cluster nodes.
+- `benchmarks/benchmark_disaggregated.py` — streams large prompts (`15k+` chars) to measure Inter-Token Latency (ITL) under heavy prefill load.
 
 ---
 
@@ -487,24 +507,39 @@ Open-Agent-Harness/
 ├── gateway/
 │   ├── harness_gateway.py
 │   ├── compaction_service.py
+│   ├── compaction_coordinator.py
 │   ├── canonicalizer.py
 │   ├── metrics.py
+│   ├── metrics_disagg.py
 │   ├── token_budget.py
 │   ├── trace.py
 │   └── compaction_hook.py
 ├── router/
 │   ├── prefix_router.py
 │   ├── prefix_router_v2.py
+│   ├── prefill_aware_router.py
 │   ├── metrics.py
 │   └── upstreams.json
 ├── k8s/
 │   ├── vllm-node-deployment.yaml
 │   ├── gateway-deployment.yaml
-│   └── hpa.yaml
+│   ├── prefill-decode.yaml
+│   ├── hpa.yaml
+│   └── helm-chart/
+├── grafana/
+│   ├── alerts/
+│   └── dashboards/
+├── monitoring/
+│   ├── grafana_dashboard.json
+│   └── prometheus_alerts.yml
 ├── scripts/
+│   ├── run_vllm_single_node.sh
 │   ├── run_vllm_multi_node.sh
 │   ├── run_multi_node.sh
 │   ├── multi_node_orchestrator.py
+│   ├── disaggregated_orchestrator.py
+│   ├── kv_transfer.py
+│   ├── rdma_kv_transfer.py
 │   ├── launch_cluster.py
 │   ├── cluster_manager.py
 │   ├── setup_cluster.py
@@ -513,7 +548,14 @@ Open-Agent-Harness/
 ├── config/
 │   └── cluster.yaml
 ├── benchmarks/
-│   └── benchmark_multi_node.py
+│   ├── benchmark_multi_node.py
+│   ├── benchmark_prefix_cache.py
+│   └── benchmark_disaggregated.py
+├── tests/
+│   ├── test_prefix_cache.py
+│   ├── test_disaggregated.py
+│   └── test_sandbox_integration.py
+├── design/distributed-agents/
 └── tools/
 ```
 
