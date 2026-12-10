@@ -1,6 +1,6 @@
 # Open-Agent-Harness
 
-> **Inculcating the efficiencies of LLM serving architecture directly into the agent harness for multi-agent coordination and scaling—across AWS Strands, LangGraph, and CrewAI.**
+> **Leveraging the efficiencies of a canonical LLM serving architecture directly into the agent harness for multi-agent coordination and scaling—across AWS Strands, LangGraph, and CrewAI.**
 
 Most multi-agent deployments leave **70–85% of GPU capacity on the table** recomputing shared system prompts and tool schemas on every turn, stalling interactive agents behind massive tool outputs, and burning runaway API spend across disconnected frameworks. **Open-Agent-Harness** turns your local or VPC GPUs into a unified, high-density agent execution plane built around four core values:
 
